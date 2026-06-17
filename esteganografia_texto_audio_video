@@ -1,0 +1,638 @@
+import os
+import tkinter as tk
+from tkinter import filedialog, messagebox
+from PIL import Image, ImageTk
+import customtkinter as ctk
+
+
+# ==========================================================
+# CONFIGURACIÓN GENERAL
+# ==========================================================
+ctk.set_appearance_mode("light")
+ctk.set_default_color_theme("blue")
+
+
+class LSBSteganographyApp(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+
+        self.title("Esteganografía LSB - Interfaz Profesional")
+        self.geometry("1200x760")
+        self.minsize(1100, 700)
+
+        self.image_path = None
+        self.loaded_image = None
+        self.preview_image = None
+
+        self.create_layout()
+
+    # ======================================================
+    # DISEÑO DE LA INTERFAZ
+    # ======================================================
+    def create_layout(self):
+        self.configure(fg_color="#F3F6FA")
+
+        # ---------------- CABECERA ----------------
+        header_frame = ctk.CTkFrame(
+            self,
+            fg_color="#0B2C5F",
+            corner_radius=0,
+            height=95
+        )
+        header_frame.pack(fill="x")
+
+        title_label = ctk.CTkLabel(
+            header_frame,
+            text="Algoritmo LSB para Esteganografía de Texto en Imágenes",
+            font=("Segoe UI", 26, "bold"),
+            text_color="white"
+        )
+        title_label.pack(pady=(18, 0))
+
+        subtitle_label = ctk.CTkLabel(
+            header_frame,
+            text="Inserción y extracción de mensajes ocultos modificando el bit menos significativo de los canales RGB",
+            font=("Segoe UI", 14),
+            text_color="#DCEBFF"
+        )
+        subtitle_label.pack(pady=(3, 12))
+
+        # ---------------- CONTENEDOR PRINCIPAL ----------------
+        main_frame = ctk.CTkFrame(
+            self,
+            fg_color="#F3F6FA",
+            corner_radius=0
+        )
+        main_frame.pack(fill="both", expand=True, padx=20, pady=20)
+
+        main_frame.grid_columnconfigure(0, weight=1)
+        main_frame.grid_columnconfigure(1, weight=1)
+        main_frame.grid_rowconfigure(0, weight=1)
+
+        # Panel izquierdo: imagen
+        self.create_image_panel(main_frame)
+
+        # Panel derecho: acciones
+        self.create_control_panel(main_frame)
+
+        # ---------------- BARRA DE ESTADO ----------------
+        self.status_label = ctk.CTkLabel(
+            self,
+            text="Estado: listo para cargar una imagen.",
+            font=("Segoe UI", 12),
+            text_color="#374151",
+            anchor="w"
+        )
+        self.status_label.pack(fill="x", padx=25, pady=(0, 10))
+
+    # ======================================================
+    # PANEL DE IMAGEN
+    # ======================================================
+    def create_image_panel(self, parent):
+        image_panel = ctk.CTkFrame(
+            parent,
+            fg_color="white",
+            corner_radius=18,
+            border_width=1,
+            border_color="#D1D5DB"
+        )
+        image_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+
+        title = ctk.CTkLabel(
+            image_panel,
+            text="1. Imagen portadora",
+            font=("Segoe UI", 18, "bold"),
+            text_color="#0B2C5F"
+        )
+        title.pack(anchor="w", padx=20, pady=(20, 5))
+
+        description = ctk.CTkLabel(
+            image_panel,
+            text="Seleccione una imagen PNG o BMP para ocultar o recuperar un mensaje.",
+            font=("Segoe UI", 12),
+            text_color="#4B5563"
+        )
+        description.pack(anchor="w", padx=20, pady=(0, 15))
+
+        self.image_viewer = ctk.CTkFrame(
+            image_panel,
+            fg_color="#F9FAFB",
+            corner_radius=14,
+            border_width=1,
+            border_color="#E5E7EB"
+        )
+        self.image_viewer.pack(fill="both", expand=True, padx=20, pady=10)
+
+        self.image_label = ctk.CTkLabel(
+            self.image_viewer,
+            text="Vista previa de la imagen",
+            font=("Segoe UI", 15),
+            text_color="#6B7280"
+        )
+        self.image_label.pack(expand=True)
+
+        self.image_info_label = ctk.CTkLabel(
+            image_panel,
+            text="Archivo: ninguno",
+            font=("Segoe UI", 12),
+            text_color="#374151",
+            anchor="w"
+        )
+        self.image_info_label.pack(fill="x", padx=20, pady=(8, 2))
+
+        self.capacity_label = ctk.CTkLabel(
+            image_panel,
+            text="Capacidad disponible: cargue una imagen para calcularla.",
+            font=("Segoe UI", 12, "bold"),
+            text_color="#0B5ED7",
+            anchor="w"
+        )
+        self.capacity_label.pack(fill="x", padx=20, pady=(0, 15))
+
+        button_row = ctk.CTkFrame(
+            image_panel,
+            fg_color="transparent"
+        )
+        button_row.pack(fill="x", padx=20, pady=(0, 20))
+
+        load_button = ctk.CTkButton(
+            button_row,
+            text="📂 Cargar imagen",
+            font=("Segoe UI", 13, "bold"),
+            fg_color="#0B5ED7",
+            hover_color="#084298",
+            height=42,
+            command=self.load_image
+        )
+        load_button.pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+        clear_button = ctk.CTkButton(
+            button_row,
+            text="🧹 Limpiar",
+            font=("Segoe UI", 13, "bold"),
+            fg_color="#DC3545",
+            hover_color="#B02A37",
+            height=42,
+            command=self.clear_all
+        )
+        clear_button.pack(side="left", fill="x", expand=True, padx=(8, 0))
+
+    # ======================================================
+    # PANEL DE CONTROLES
+    # ======================================================
+    def create_control_panel(self, parent):
+        control_panel = ctk.CTkFrame(
+            parent,
+            fg_color="white",
+            corner_radius=18,
+            border_width=1,
+            border_color="#D1D5DB"
+        )
+        control_panel.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+
+        title = ctk.CTkLabel(
+            control_panel,
+            text="2. Gestión del mensaje secreto",
+            font=("Segoe UI", 18, "bold"),
+            text_color="#0B2C5F"
+        )
+        title.pack(anchor="w", padx=20, pady=(20, 5))
+
+        description = ctk.CTkLabel(
+            control_panel,
+            text="Escriba el mensaje que desea ocultar o extraiga el mensaje desde una imagen esteganográfica.",
+            font=("Segoe UI", 12),
+            text_color="#4B5563",
+            wraplength=500,
+            justify="left"
+        )
+        description.pack(anchor="w", padx=20, pady=(0, 15))
+
+        # ---------------- ÁREA DE TEXTO SECRETO ----------------
+        text_label = ctk.CTkLabel(
+            control_panel,
+            text="Texto a ocultar",
+            font=("Segoe UI", 14, "bold"),
+            text_color="#111827"
+        )
+        text_label.pack(anchor="w", padx=20, pady=(0, 5))
+
+        self.secret_textbox = ctk.CTkTextbox(
+            control_panel,
+            height=150,
+            font=("Segoe UI", 13),
+            fg_color="#F9FAFB",
+            text_color="#111827",
+            border_width=1,
+            border_color="#D1D5DB",
+            corner_radius=12
+        )
+        self.secret_textbox.pack(fill="x", padx=20, pady=(0, 15))
+
+        # ---------------- BOTONES PRINCIPALES ----------------
+        actions_frame = ctk.CTkFrame(
+            control_panel,
+            fg_color="transparent"
+        )
+        actions_frame.pack(fill="x", padx=20, pady=(0, 15))
+
+        encode_button = ctk.CTkButton(
+            actions_frame,
+            text="🔐 Ocultar texto en imagen",
+            font=("Segoe UI", 14, "bold"),
+            fg_color="#198754",
+            hover_color="#146C43",
+            height=45,
+            command=self.encode_message
+        )
+        encode_button.pack(fill="x", pady=(0, 8))
+
+        decode_button = ctk.CTkButton(
+            actions_frame,
+            text="🔎 Extraer texto oculto",
+            font=("Segoe UI", 14, "bold"),
+            fg_color="#6F42C1",
+            hover_color="#59359A",
+            height=45,
+            command=self.decode_message
+        )
+        decode_button.pack(fill="x", pady=(0, 8))
+
+        # ---------------- MENSAJE EXTRAÍDO ----------------
+        output_label = ctk.CTkLabel(
+            control_panel,
+            text="Mensaje extraído",
+            font=("Segoe UI", 14, "bold"),
+            text_color="#111827"
+        )
+        output_label.pack(anchor="w", padx=20, pady=(10, 5))
+
+        self.output_textbox = ctk.CTkTextbox(
+            control_panel,
+            height=150,
+            font=("Segoe UI", 13),
+            fg_color="#F9FAFB",
+            text_color="#111827",
+            border_width=1,
+            border_color="#D1D5DB",
+            corner_radius=12
+        )
+        self.output_textbox.pack(fill="both", expand=True, padx=20, pady=(0, 15))
+
+        # ---------------- NOTA TÉCNICA ----------------
+        note_frame = ctk.CTkFrame(
+            control_panel,
+            fg_color="#EEF6FF",
+            corner_radius=12
+        )
+        note_frame.pack(fill="x", padx=20, pady=(0, 20))
+
+        note = ctk.CTkLabel(
+            note_frame,
+            text=(
+                "Recomendación: guarde la imagen final como PNG o BMP. "
+                "No use JPG/JPEG, porque la compresión puede alterar los bits ocultos."
+            ),
+            font=("Segoe UI", 12),
+            text_color="#0B2C5F",
+            wraplength=500,
+            justify="left"
+        )
+        note.pack(anchor="w", padx=15, pady=12)
+
+    # ======================================================
+    # CARGAR IMAGEN
+    # ======================================================
+    def load_image(self):
+        file_path = filedialog.askopenfilename(
+            title="Seleccionar imagen",
+            filetypes=[
+                ("Imágenes compatibles", "*.png *.bmp *.jpg *.jpeg"),
+                ("PNG", "*.png"),
+                ("BMP", "*.bmp"),
+                ("JPG/JPEG", "*.jpg *.jpeg"),
+                ("Todos los archivos", "*.*")
+            ]
+        )
+
+        if not file_path:
+            return
+
+        try:
+            image = Image.open(file_path).convert("RGB")
+
+            self.image_path = file_path
+            self.loaded_image = image
+
+            self.show_image_preview(image)
+
+            file_name = os.path.basename(file_path)
+            width, height = image.size
+            capacity = self.calculate_capacity(image)
+
+            self.image_info_label.configure(
+                text=f"Archivo: {file_name} | Dimensiones: {width} x {height} píxeles"
+            )
+
+            self.capacity_label.configure(
+                text=f"Capacidad aproximada: {capacity:,} caracteres disponibles."
+            )
+
+            self.update_status("Imagen cargada correctamente.")
+
+        except Exception as error:
+            messagebox.showerror(
+                "Error al cargar imagen",
+                f"No se pudo cargar la imagen.\n\nDetalle: {error}"
+            )
+            self.update_status("Error al cargar la imagen.")
+
+    # ======================================================
+    # MOSTRAR VISTA PREVIA
+    # ======================================================
+    def show_image_preview(self, image):
+        preview = image.copy()
+        preview.thumbnail((520, 420))
+
+        self.preview_image = ImageTk.PhotoImage(preview)
+
+        self.image_label.configure(
+            image=self.preview_image,
+            text=""
+        )
+
+    # ======================================================
+    # CALCULAR CAPACIDAD
+    # ======================================================
+    def calculate_capacity(self, image):
+        width, height = image.size
+
+        total_pixels = width * height
+
+        # Imagen RGB:
+        # 1 píxel tiene 3 canales: R, G y B.
+        # Usaremos 1 LSB por canal.
+        total_available_bits = total_pixels * 3
+
+        # Se reservan 32 bits para guardar la longitud del mensaje.
+        usable_bits = total_available_bits - 32
+
+        if usable_bits <= 0:
+            return 0
+
+        # Cada carácter ocupa aproximadamente 8 bits en un caso simple.
+        capacity_chars = usable_bits // 8
+
+        return capacity_chars
+
+    # ======================================================
+    # CONVERTIR TEXTO A BITS
+    # ======================================================
+    def text_to_bits(self, text):
+        data = text.encode("utf-8")
+        bits = []
+
+        for byte in data:
+            binary = format(byte, "08b")
+            bits.extend(binary)
+
+        return bits
+
+    # ======================================================
+    # CONVERTIR BITS A TEXTO
+    # ======================================================
+    def bits_to_text(self, bits):
+        byte_array = bytearray()
+
+        for i in range(0, len(bits), 8):
+            byte_bits = bits[i:i + 8]
+
+            if len(byte_bits) < 8:
+                break
+
+            byte_value = int("".join(byte_bits), 2)
+            byte_array.append(byte_value)
+
+        return byte_array.decode("utf-8", errors="replace")
+
+    # ======================================================
+    # MODIFICAR EL LSB
+    # ======================================================
+    def set_lsb(self, value, bit):
+        bit = int(bit)
+
+        # value & 254 fuerza el último bit a 0.
+        # Luego | bit coloca el bit secreto.
+        return (value & 254) | bit
+
+    # ======================================================
+    # INSERTAR MENSAJE EN LA IMAGEN
+    # ======================================================
+    def encode_message(self):
+        if self.loaded_image is None:
+            messagebox.showwarning(
+                "Imagen no cargada",
+                "Primero debe cargar una imagen portadora."
+            )
+            return
+
+        secret_message = self.secret_textbox.get("1.0", "end").strip()
+
+        if not secret_message:
+            messagebox.showwarning(
+                "Texto vacío",
+                "Ingrese el texto que desea ocultar en la imagen."
+            )
+            return
+
+        try:
+            image = self.loaded_image.copy()
+            pixels = image.load()
+
+            width, height = image.size
+
+            message_bits = self.text_to_bits(secret_message)
+            message_length = len(message_bits)
+
+            # La longitud se guarda en los primeros 32 bits.
+            length_bits = list(format(message_length, "032b"))
+
+            bits_to_hide = length_bits + message_bits
+
+            total_capacity = width * height * 3
+
+            if len(bits_to_hide) > total_capacity:
+                messagebox.showerror(
+                    "Capacidad insuficiente",
+                    "El mensaje es demasiado grande para esta imagen.\n\n"
+                    f"Bits requeridos: {len(bits_to_hide):,}\n"
+                    f"Bits disponibles: {total_capacity:,}"
+                )
+                self.update_status("Capacidad insuficiente para ocultar el mensaje.")
+                return
+
+            bit_index = 0
+
+            for y in range(height):
+                for x in range(width):
+                    r, g, b = pixels[x, y]
+
+                    if bit_index < len(bits_to_hide):
+                        r = self.set_lsb(r, bits_to_hide[bit_index])
+                        bit_index += 1
+
+                    if bit_index < len(bits_to_hide):
+                        g = self.set_lsb(g, bits_to_hide[bit_index])
+                        bit_index += 1
+
+                    if bit_index < len(bits_to_hide):
+                        b = self.set_lsb(b, bits_to_hide[bit_index])
+                        bit_index += 1
+
+                    pixels[x, y] = (r, g, b)
+
+                    if bit_index >= len(bits_to_hide):
+                        break
+
+                if bit_index >= len(bits_to_hide):
+                    break
+
+            save_path = filedialog.asksaveasfilename(
+                title="Guardar imagen esteganográfica",
+                defaultextension=".png",
+                filetypes=[
+                    ("Imagen PNG", "*.png"),
+                    ("Imagen BMP", "*.bmp")
+                ]
+            )
+
+            if not save_path:
+                self.update_status("Guardado cancelado por el usuario.")
+                return
+
+            image.save(save_path)
+
+            messagebox.showinfo(
+                "Mensaje ocultado correctamente",
+                "El texto fue insertado exitosamente mediante LSB.\n\n"
+                f"Imagen guardada en:\n{save_path}"
+            )
+
+            self.update_status("Mensaje ocultado y archivo guardado correctamente.")
+
+        except Exception as error:
+            messagebox.showerror(
+                "Error en inserción LSB",
+                f"Ocurrió un error durante la inserción del mensaje.\n\nDetalle: {error}"
+            )
+            self.update_status("Error durante la inserción del mensaje.")
+
+    # ======================================================
+    # EXTRAER MENSAJE DE LA IMAGEN
+    # ======================================================
+    def decode_message(self):
+        if self.loaded_image is None:
+            messagebox.showwarning(
+                "Imagen no cargada",
+                "Primero debe cargar una imagen esteganográfica."
+            )
+            return
+
+        try:
+            image = self.loaded_image.copy()
+            pixels = image.load()
+
+            width, height = image.size
+
+            extracted_bits = []
+
+            for y in range(height):
+                for x in range(width):
+                    r, g, b = pixels[x, y]
+
+                    extracted_bits.append(str(r & 1))
+                    extracted_bits.append(str(g & 1))
+                    extracted_bits.append(str(b & 1))
+
+            if len(extracted_bits) < 32:
+                messagebox.showerror(
+                    "Datos insuficientes",
+                    "La imagen no contiene suficientes bits para recuperar un mensaje."
+                )
+                self.update_status("No se pudo extraer información.")
+                return
+
+            # Primeros 32 bits: longitud del mensaje oculto.
+            length_bits = extracted_bits[:32]
+            message_length = int("".join(length_bits), 2)
+
+            start = 32
+            end = start + message_length
+
+            if message_length <= 0 or end > len(extracted_bits):
+                messagebox.showwarning(
+                    "Mensaje no detectado",
+                    "No se pudo detectar un mensaje LSB válido en esta imagen."
+                )
+                self.update_status("No se detectó un mensaje LSB válido.")
+                return
+
+            message_bits = extracted_bits[start:end]
+            recovered_message = self.bits_to_text(message_bits)
+
+            self.output_textbox.delete("1.0", "end")
+            self.output_textbox.insert("1.0", recovered_message)
+
+            messagebox.showinfo(
+                "Mensaje recuperado",
+                "El mensaje oculto fue extraído correctamente."
+            )
+
+            self.update_status("Mensaje extraído correctamente.")
+
+        except Exception as error:
+            messagebox.showerror(
+                "Error en extracción LSB",
+                f"Ocurrió un error durante la extracción del mensaje.\n\nDetalle: {error}"
+            )
+            self.update_status("Error durante la extracción del mensaje.")
+
+    # ======================================================
+    # LIMPIAR TODO
+    # ======================================================
+    def clear_all(self):
+        self.image_path = None
+        self.loaded_image = None
+        self.preview_image = None
+
+        self.image_label.configure(
+            image=None,
+            text="Vista previa de la imagen"
+        )
+
+        self.image_info_label.configure(
+            text="Archivo: ninguno"
+        )
+
+        self.capacity_label.configure(
+            text="Capacidad disponible: cargue una imagen para calcularla."
+        )
+
+        self.secret_textbox.delete("1.0", "end")
+        self.output_textbox.delete("1.0", "end")
+
+        self.update_status("Interfaz limpiada correctamente.")
+
+    # ======================================================
+    # ACTUALIZAR ESTADO
+    # ======================================================
+    def update_status(self, text):
+        self.status_label.configure(text=f"Estado: {text}")
+
+
+# ==========================================================
+# EJECUCIÓN PRINCIPAL
+# ==========================================================
+if __name__ == "__main__":
+    app = LSBSteganographyApp()
+    app.mainloop()
